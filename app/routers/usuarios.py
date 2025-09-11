@@ -1,6 +1,6 @@
 # app/routers/usuarios.py
 from fastapi import APIRouter, Depends, HTTPException
-from ..models import UsuarioLogin, UsuarioCadastro
+from ..models import UsuarioLogin, UsuarioCadastro, UsuarioUpdate
 from ..auth import get_usuario, gerar_hash, autenticar_usuario, criar_token, get_usuario_atual
 from ..database import usuarios
 from ..config import ACCESS_TOKEN_EXPIRE_MINUTES
@@ -38,6 +38,54 @@ def registrar(usuariox: UsuarioCadastro):
         })
 
     return {"mensagem": "Usuário registrado com sucesso!"} 
+
+
+##Listar todos os usuarios
+@router.get("/usuarios")
+def lista_usuarios():
+    lista = []
+    for user in usuarios.find({}, {"password": 0}):
+        user["_id"] = str(user["_id"])  
+        lista.append(user)
+    return lista
+
+#Edição de usuários
+@router.put("/usuarios/{username}")
+def editar_usuario(username: str, usuario: UsuarioUpdate):
+    dados = usuario.dict()
+
+    if "username" in dados and dados["username"] != username:
+        raise HTTPException(status_code=400, detail="Não é permitido alterar o username.")
+
+    dados.pop("username", None)  # Remove o username do corpo, mesmo que seja igual
+
+    resultado = usuarios.update_one({"username": username}, {"$set": dados})
+
+    if resultado.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+
+    return {"mensagem": "Usuário editado com sucesso!"}
+
+
+##Deletar usuario
+@router.delete("/usuarios/{username}")
+def deletar_usuario(username: str, usuario_atual: dict = Depends(get_usuario_atual)):
+    if usuario_atual["username"] == username:
+        raise HTTPException(
+            status_code=403,  
+            detail="Você não pode deletar a si mesmo."
+        )
+    
+    resultado = usuarios.delete_one({"username": username})
+
+    if resultado.deleted_count == 0:
+        raise HTTPException(
+            status_code=404,  
+            detail="Usuário não encontrado."
+        )
+
+    return {"mensagem": "Usuário deletado com sucesso!"}
+        
 
 @router.post("/login")
 def logar(usuario: UsuarioLogin):
